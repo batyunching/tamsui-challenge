@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>青春印記：勇闖硬漢嶺 ╳ 淡水實境解謎</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Setup global variables for React to use
+    window.initializeApp = initializeApp;
+    window.getAuth = getAuth;
+    window.signInAnonymously = signInAnonymously;
+    window.signInWithCustomToken = signInWithCustomToken;
+    window.onAuthStateChanged = onAuthStateChanged;
+    window.getFirestore = getFirestore;
+    window.doc = doc;
+    window.getDoc = getDoc;
+    window.setDoc = setDoc;
+    window.deleteDoc = deleteDoc;
+    window.collection = collection;
+    window.getDocs = getDocs;
+    window.onSnapshot = onSnapshot;
+
+    // Dispatch an event so React knows Firebase is ready
+    window.dispatchEvent(new Event('firebase-ready'));
+  </script>
+
+  <style>
+    body { background-color: #F8FAFC; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fadeIn { animation: fadeIn 0.4s ease-out forwards; }
+    
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    /* Custom Input Styles */
+    input[type="text"], input[type="number"], select {
+        appearance: none;
+        background-color: #fff;
+        border: 2px solid #e2e8f0;
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+        font-size: 1rem;
+        line-height: 1.5;
+        transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+    }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // --- 資料定義區 ---
+    const HERO_IMG_URL = "https://drive.google.com/thumbnail?id=1Hd1jj0byqELqb69whpvxcAcyIfCHVPB1&sz=w1200";
+    const MAP_IMG_URL = "https://drive.google.com/thumbnail?id=10yJE0RUhzznNDEHdnsxzaA1CyHTlPKK8&sz=w1200";
+    const MACAY_IMG_URL = "https://drive.google.com/thumbnail?id=1y8k5aG5GVsH6a5duQOLh4LsQCN9aJb2f&sz=w800";
+    const WHITE_HOUSE_IMG_URL = "https://drive.google.com/thumbnail?id=12MCuaPJga6P0L2wrKmiy8SwCo9NG7YqZ&sz=w800";
+    const RED_FORT_IMG_URL = "https://drive.google.com/thumbnail?id=1FISJtRFiuS1ooKaw1WHCqgdRpTzfH-LB&sz=w800";
+    const CONSULATE_IMG_URL = "https://drive.google.com/thumbnail?id=1gY8flDCZvOQ7mfbOFlx8edrkbV8xoCCy&sz=w800";
+    const FOOD_IMG_URL = "https://drive.google.com/thumbnail?id=1-qVGNx0Au4GYRtioN7sSegeYnK89YcGR&sz=w800";
+
+    const GUANYIN_TASKS = [
+      { 
+        id: 'g1', 
+        title: '硬漢嶺牌樓', 
+        type: 'photo-text', 
+        photoInstruction: '快到山頂時有一牌樓，請跟牌樓合照並上傳。(牌樓文字要出現)',
+        question: '牌樓一面的文字為「挑路要挑…」請問完整的對聯為何？', 
+        placeholder: '請輸入完整對聯' 
+      },
+      { 
+        id: 'g2', 
+        title: '硬漢碑石柱', 
+        type: 'photo-textarea', 
+        photoInstruction: '山頂有一石柱，請跟石柱合照並上傳。(石柱的文字要出現)',
+        question: '請你想一想，為何清哥會找這座山作為畢業生的挑戰對象，用意為何？', 
+        placeholder: '請自由發揮，寫下你的想法' 
+      },
+      { 
+        id: 'g3', 
+        title: '淡江大橋', 
+        type: 'photo-only', 
+        photoInstruction: '在山頂時，請找出最近超夯、超美的淡江大橋(屬於單塔不對稱斜張橋)，請跟大橋合照並上傳。',
+        question: '任務完成！' 
+      }
+    ];
+
+    const TAMSUI_TASKS = [
+      { 
+        id: 't1', 
+        title: '淡水八景：觀音水月', 
+        type: 'photo-text', 
+        description: '淡水依山臨水，氣象萬千，是北部著名的觀光景點。古聞「淡水八景」是在地必看風景，但隨著時間遷移，淡水八景有部分修正調整。目前的新淡水八景(2011)有「埔頂攬勝（紅毛城一帶之埔頂地區）、大屯飛翠（大屯山）、沙崙看海（沙侖海灘）、水岸畫影（淡水河岸）、紅樹傍橋（紅樹林、關渡大橋）、河口霞天（淡水河口晚霞）、觀音水月(???)、滬街訪古（淡水老街）」。',
+        photoInstruction: '「觀音水月」是指哪裡，請以該地點當背景拍下團體照(提示:要有觀音跟水)並上傳。',
+        question: '請問觀音水月最高點(提示:有一根柱子)叫什麼名字？', 
+        placeholder: '請輸入答案' 
+      },
+      { 
+        id: 't2', 
+        title: '馬偕博士真愛台', 
+        type: 'photo-multi-text', 
+        description: '喬治·萊斯里·馬偕（1844－1901），於19世紀末期至台灣傳教與行醫。一般人皆稱為「馬偕博士」，是台灣北部教會的創始者。他在宣教、醫療和教育上的影響，改變了淡水的文化風貌。1880年在滬尾創建台灣北部第一所西醫醫院－偕醫館（馬偕紀念醫院前身）。西方歷史學者以「寧願燒盡，不願朽壞」讚賞馬偕的一生。',
+        photoInstruction: '小組全員與水岸邊馬偕博士銅像合照並上傳(淡水有三個銅像別找錯喔，要找岸邊下跪這一位喔)',
+        questions: ['馬偕是哪一國人？', '馬偕博士搭哪一艘客輪上岸？'], 
+        placeholders: ['國家', '客輪名稱'] 
+      },
+      { 
+        id: 't3', 
+        title: '小白宮傻傻分不清', 
+        type: 'photo-text', 
+        description: '小白宮是清朝時期淡水海關稅務司官邸，1862年時滬尾洋關正式設立，淡水開港通商後關務繁雜，便在埔頂興建三座豪宅供洋關員居住，當地人稱為『埔頂三塊厝』。小白宮為西班牙白堊迴廊式建築，具有規律對稱的特性，在視覺上有協調柔和美感。',
+        photoInstruction: '小組全員與小白宮合照並上傳',
+        question: '小白宮迴廊有幾個拱門？', 
+        placeholder: '請輸入數字' 
+      },
+      { 
+        id: 't4', 
+        title: '眾國爭搶紅毛城', 
+        type: 'photo-multi-text', 
+        description: '有三百多年歷史的紅毛城是淡水最耀眼的古蹟。1629年西班牙人侵略淡水，為鞏固在北臺灣的殖民事業，遂在此建「聖多明哥城」。1642年，荷蘭人驅逐了西人，在舊址重建該城，當時稱荷蘭人為「紅毛」，「紅毛城」之名沿用至今。',
+        photoInstruction: '小組全員與紅毛城合照並上傳',
+        questions: ['荷蘭人將西班牙聖多明哥城重建後，將其命名為？', '紅毛城外有九面旗，由左至右分別代表哪九個國家？'], 
+        placeholders: ['命名', '九個國家名稱'] 
+      },
+      { 
+        id: 't5', 
+        title: '英國領事館', 
+        type: 'photo-text', 
+        description: '1867年英國租借紅毛城，1891年在東側興建維多利亞建築風格的紅磚拱廊式洋樓作為「英國領事館」官邸。',
+        photoInstruction: '小組全員與英國領事館合照並上傳',
+        question: '右圖餐廳的餐桌上，有一個奇怪的東西(紅色圈圈)，請問它的功能是什麼？', 
+        placeholder: '請輸入你的猜測' 
+      },
+      { 
+        id: 't6', 
+        title: '食尚玩家在淡水', 
+        type: 'multi-photo', 
+        description: '淡水有許多特色傳統美食，其中最出名的有「老牌阿給」、「可口魚丸湯」、「阿媽的酸梅湯」、「許義魚酥」、「阿婆鐵蛋」…，美味可口，好吃的不得了！',
+        photoInstruction: '請找出這五家老店，全員分別與之合照！',
+        photoLabels: ['老牌阿給', '可口魚丸湯', '阿媽的酸梅湯', '許義魚酥', '阿婆鐵蛋']
+      }
+    ];
+
+    // --- 工具函數區 ---
+    function checkTaskDone(task, data) {
+      if (!data) return false;
+      if (task.type === 'multi-photo') {
+        if (!data.photos) return false;
+        return task.photoLabels.every(label => !!data.photos[label]);
+      }
+      if (!data.photo) return false;
+      if (task.type === 'photo-only') return true;
+      if (task.type === 'photo-multi-text') return data.answers && data.answers.length === task.questions.length && data.answers.every(a => a && a.trim() !== '');
+      return data.answer && data.answer.trim() !== '';
+    }
+
+    function useLocalStorage(key, initialValue) {
+      const [storedValue, setStoredValue] = useState(() => {
+        try {
+          const item = window.localStorage.getItem(key);
+          return item ? JSON.parse(item) : initialValue;
+        } catch (error) {
+          console.warn("讀取 LocalStorage 發生錯誤:", error);
+          return initialValue;
+        }
+      });
+
+      const setValue = (value) => {
+        try {
+          const valueToStore = value instanceof Function ? value(storedValue) : value;
+          setStoredValue(valueToStore);
+          window.localStorage.setItem(key, JSON.stringify(valueToStore));
+        } catch (error) {
+          console.warn("儲存 LocalStorage 發生錯誤:", error);
+        }
+      };
+
+      return [storedValue, setValue];
+    }
+
+    // 🔥 極致壓縮機制：強制轉成 400px 並將畫質降低到 0.4 🔥
+    const compressImage = (file) => {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let width = img.width;
+            let height = img.height;
+            const maxSize = 400; // 強制將圖片最大邊長縮小為 400px，避免超過 Firebase 1MB 限制
+
+            if (width > height) {
+              if (width > maxSize) { height *= maxSize / width; width = maxSize; }
+            } else {
+              if (height > maxSize) { width *= maxSize / height; height = maxSize; }
+            }
+
+            canvas.width = width; canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            // 將品質降至 0.4 (40%)，大幅減少 Base64 字串長度
+            resolve(canvas.toDataURL('image/jpeg', 0.4));
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    };
+
+    // --- 元件區 ---
+
+    // ==========================================
+    // 🌟 教師專屬後台元件 🌟
+    // ==========================================
+    function TeacherDashboard({ onClose, db, appId, currentClassId, authUser }) {
+      const [records, setRecords] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [filterClass, setFilterClass] = useState(currentClassId || 'all');
+
+      const fetchRecords = async () => {
+        if (!authUser) return;
+        setLoading(true);
+        try {
+          const recordsRef = window.collection(db, 'artifacts', appId, 'public', 'data', 'tamsui_records');
+          const snapshot = await window.getDocs(recordsRef);
+          const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          
+          data.sort((a, b) => {
+            const classA = a.teamProfile?.classId || 0;
+            const classB = b.teamProfile?.classId || 0;
+            if (classA !== classB) return classA - classB;
+            return (a.teamProfile?.groupId || 0) - (b.teamProfile?.groupId || 0);
+          });
+          setRecords(data);
+        } catch (err) {
+          console.error("Fetch Error:", err);
+          alert("獲取資料失敗，請檢查權限設定。");
+        }
+        setLoading(false);
+      };
+
+      useEffect(() => {
+        if (authUser && db) {
+          fetchRecords();
+        }
+      }, [authUser, db]);
+
+      const handleDeleteRecord = async (recordId, className, groupName) => {
+        if (!authUser) return;
+        if (window.confirm(`⚠️ 警告：確定要刪除「${className}班 - ${groupName}」的所有資料嗎？\n刪除後將無法復原！`)) {
+          try {
+            const docRef = window.doc(db, 'artifacts', appId, 'public', 'data', 'tamsui_records', recordId);
+            await window.deleteDoc(docRef);
+            setRecords(prevRecords => prevRecords.filter(r => r.id !== recordId));
+          } catch (err) {
+            console.error("刪除失敗:", err);
+            alert("刪除失敗，請檢查網路狀態或權限！");
+          }
+        }
+      };
+
+  const displayedRecords = filterClass === 'all' 
+    ? records 
+    : records.filter(r => r.teamProfile?.classId === Number(filterClass));
+
+  const availableClasses = [...new Set(records.map(r => r.teamProfile?.classId))].filter(Boolean).sort();
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-slate-100 flex flex-col animate-fadeIn overflow-hidden">
+      <header className="bg-slate-800 text-white p-4 md:p-6 shadow-md flex flex-col md:flex-row justify-between items-center shrink-0 gap-4">
+        <h2 className="text-xl md:text-3xl font-black flex items-center gap-3">
+          <span>👨‍🏫</span> 教師專屬後台 - 學習成果總覽
+        </h2>
+        <div className="flex flex-wrap justify-center items-center gap-2 md:gap-4">
+          <div className="flex items-center gap-2 bg-slate-700 rounded-lg px-3 py-2 border border-slate-600">
+            <span className="text-slate-300 text-sm font-bold">檢視班級:</span>
+            <select 
+              value={filterClass} 
+              onChange={(e) => setFilterClass(e.target.value)}
+              className="bg-slate-700 text-white font-bold outline-none cursor-pointer border-none"
+            >
+              <option value="all">全校</option>
+              {availableClasses.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <button onClick={fetchRecords} className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg font-bold flex items-center gap-2 transition">
+            <span>重整</span>
+          </button>
+          <button onClick={onClose} className="bg-red-600 hover:bg-red-500 px-4 py-2 rounded-lg font-bold flex items-center gap-2 transition">
+            <span>離開</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-4 md:p-8 relative">
+        {loading ? (
+          <div className="absolute inset-0 flex justify-center items-center bg-slate-100/80 z-10">
+            <div className="text-xl font-bold text-slate-600">載入中...</div>
+          </div>
+        ) : displayedRecords.length === 0 ? (
+          <div className="text-center text-slate-500 text-xl font-bold mt-20">沒有資料喔！</div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {displayedRecords.map(record => {
+                const guanyinCount = GUANYIN_TASKS.filter(t => checkTaskDone(t, record.guanyinTasks?.[t.id])).length;
+                const tamsuiCount = TAMSUI_TASKS.filter(t => checkTaskDone(t, record.tamsuiTasks?.[t.id])).length;
+
+                return (
+                  <div key={record.id} className="bg-white rounded-2xl shadow-md border-2 border-slate-200 overflow-hidden hover:border-blue-300 transition-colors">
+                    <div className="bg-slate-100 px-5 py-3 border-b flex justify-between items-center">
+                      <div className="font-black text-xl text-slate-800 flex items-center gap-2">
+                         <span className="bg-blue-600 text-white text-sm px-2 py-1 rounded-md">{record.teamProfile?.classId} 班</span>
+                         {record.teamProfile?.groupId === 99 ? '老師組' : `第 ${record.teamProfile?.groupId} 組`}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-sm font-bold text-slate-600 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm">
+                          座號: {record.teamProfile?.seatNumbers?.filter(s=>s).join(', ')}
+                        </div>
+                        <button 
+                          onClick={() => handleDeleteRecord(record.id, record.teamProfile?.classId, record.teamProfile?.groupId === 99 ? '老師組' : `第 ${record.teamProfile?.groupId} 組`)}
+                          className="text-red-400 hover:text-white hover:bg-red-500 p-1.5 rounded-lg transition-colors border border-transparent hover:border-red-600 shadow-sm" title="刪除此筆資料"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                        </button>
+                      </div>
+                    </div>
+                    
+                    <div className="p-5 flex flex-col gap-4">
+                      <div className="grid grid-cols-3 gap-3 text-center mb-4">
+                        <div className="bg-green-50 rounded-xl p-3 border border-green-200 flex flex-col items-center justify-center">
+                          <div className="text-green-800 font-bold text-xs md:text-sm mb-1">硬漢嶺進度</div>
+                          <div className="text-xl md:text-3xl font-black text-green-600">
+                             {guanyinCount} <span className="text-lg">/ 3</span>
+                          </div>
+                        </div>
+                        <div className="bg-blue-50 rounded-xl p-3 border border-blue-200 flex flex-col items-center justify-center">
+                          <div className="text-blue-800 font-bold text-xs md:text-sm mb-1">淡水進度</div>
+                          <div className="text-xl md:text-3xl font-black text-blue-600">
+                             {tamsuiCount} <span className="text-lg">/ 6</span>
+                          </div>
+                        </div>
+                        <div className="bg-purple-50 rounded-xl p-3 border border-purple-200 flex flex-col items-center justify-center">
+                          <div className="text-purple-800 font-bold text-xs md:text-sm mb-1">最後上傳</div>
+                          <div className="text-sm md:text-base font-bold text-purple-600 mt-1">{record.lastUpdated?.split(' ')[1] || '無紀錄'}</div>
+                        </div>
+                      </div>
+
+                      {/* --- 詳細照片與作答檢視 --- */}
+                      <div>
+                        <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2 border-b-2 border-slate-100 pb-2">
+                            <span>⛰️</span> 硬漢嶺挑戰檢視
+                        </h4>
+                        <div className="flex gap-3 overflow-x-auto pb-4 custom-scrollbar items-start">
+                             {GUANYIN_TASKS.map(task => {
+                                 const data = record.guanyinTasks?.[task.id];
+                                 if (!data) return null;
+                                 return (
+                                     <div key={task.id} className="flex-col items-start shrink-0 w-64 border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
+                                         <div className="bg-slate-100 text-center py-1.5 text-sm font-bold text-slate-700 border-b border-slate-200 truncate px-2">
+                                             {task.title}
+                                         </div>
+                                         {data.photo ? (
+                                             <img src={data.photo} alt={task.title} className="w-full h-40 object-cover cursor-pointer hover:opacity-80 transition" onClick={() => window.open(data.photo)} title="點擊放大" />
+                                         ) : (
+                                             <div className="w-full h-40 flex items-center justify-center bg-slate-50 text-slate-400 text-sm">無照片</div>
+                                         )}
+                                         <div className="p-3 text-xs text-slate-600 bg-slate-50 border-t border-slate-100 h-24 overflow-y-auto">
+                                            {task.type !== 'photo-only' && (
+                                                <div className="font-medium">
+                                                    <span className="text-slate-400 block mb-1">作答：</span>
+                                                    <span className="text-blue-700">{data.answer || '未作答'}</span>
+                                                </div>
+                                            )}
+                                         </div>
+                                     </div>
+                                 )
+                             })}
+                             {(!record.guanyinTasks || Object.keys(record.guanyinTasks).length === 0) && (
+                                 <div className="text-slate-400 text-sm italic w-full text-center py-4">尚無進度</div>
+                             )}
+                        </div>
+
+                        <h4 className="font-bold text-slate-700 mb-3 mt-4 flex items-center gap-2 border-b-2 border-slate-100 pb-2">
+                            <span>🌊</span> 淡水玩很大檢視
+                        </h4>
+                        <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar items-start">
+                             {TAMSUI_TASKS.map(task => {
+                                 const data = record.tamsuiTasks?.[task.id];
+                                 if (!data) return null;
+
+                                 if (task.type === 'multi-photo') {
+                                     return (
+                                        <div key={task.id} className="flex-col items-start shrink-0 w-[400px] border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
+                                            <div className="bg-slate-100 text-center py-1.5 text-sm font-bold text-slate-700 border-b border-slate-200 truncate px-2">
+                                                {task.title}
+                                            </div>
+                                            <div className="grid grid-cols-5 gap-1 p-2 bg-slate-50">
+                                                {task.photoLabels.map(label => (
+                                                    <div key={label} className="text-center">
+                                                        {data.photos?.[label] ? (
+                                                            <img src={data.photos[label]} className="w-full h-16 object-cover cursor-pointer rounded border border-slate-200" onClick={() => window.open(data.photos[label])} title={label} />
+                                                        ) : (
+                                                            <div className="w-full h-16 bg-slate-200 rounded border border-slate-300 flex items-center justify-center text-[10px] text-slate-400">缺</div>
+                                                        )}
+                                                        <div className="text-[10px] truncate mt-1 text-slate-600" title={label}>{label}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                     )
+                                 }
+
+                                 return (
+                                     <div key={task.id} className="flex-col items-start shrink-0 w-64 border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
+                                         <div className="bg-slate-100 text-center py-1.5 text-sm font-bold text-slate-700 border-b border-slate-200 truncate px-2">
+                                             {task.title}
+                                         </div>
+                                         {data.photo ? (
+                                             <img src={data.photo} alt={task.title} className="w-full h-40 object-cover cursor-pointer hover:opacity-80 transition" onClick={() => window.open(data.photo)} title="點擊放大" />
+                                         ) : (
+                                             <div className="w-full h-40 flex items-center justify-center bg-slate-50 text-slate-400 text-sm">無照片</div>
+                                         )}
+                                         <div className="p-3 text-xs text-slate-600 bg-slate-50 border-t border-slate-100 h-28 overflow-y-auto">
+                                            {task.type === 'photo-multi-text' ? (
+                                                <ul className="space-y-1">
+                                                    {task.questions.map((q, i) => (
+                                                        <li key={i}>
+                                                            <span className="text-slate-400">Q{i+1}: </span>
+                                                            <span className="text-blue-700 font-medium">{data.answers?.[i] || '未作答'}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : task.type !== 'photo-only' ? (
+                                                <div className="font-medium">
+                                                    <span className="text-slate-400 block mb-1">作答：</span>
+                                                    <span className="text-blue-700">{data.answer || '未作答'}</span>
+                                                </div>
+                                            ) : null}
+                                         </div>
+                                     </div>
+                                 )
+                             })}
+                             {(!record.tamsuiTasks || Object.keys(record.tamsuiTasks).length === 0) && (
+                                 <div className="text-slate-400 text-sm italic w-full text-center py-4">尚無進度</div>
+                             )}
+                        </div>
+                      </div>
+
+                    </div>
+                  </div>
+                )
+            })}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+// ==========================================
+// 🚪 登入與報到模組
+// ==========================================
+function TeamProfileModal({ profile, onSave, onCancel, canCancel, isRestoring }) {
+      const CLASSES = Array.from({ length: 13 }, (_, i) => 901 + i);
+      const GROUPS = Array.from({ length: 10 }, (_, i) => i + 1);
+
+      const [classId, setClassId] = useState(profile?.classId || 901);
+      const [groupId, setGroupId] = useState(profile?.groupId || 1);
+      const [memberCount, setMemberCount] = useState(profile?.seatNumbers?.length || 4);
+      // Initialize with correct size based on profile or default
+      const [seatNumbers, setSeatNumbers] = useState(profile?.seatNumbers || Array(4).fill(''));
+      const [errorMsg, setErrorMsg] = useState('');
+      const [teacherPwd, setTeacherPwd] = useState('');
+
+      const isTeacher = groupId === 99;
+
+      const handleMemberCountChange = (e) => {
+        const count = parseInt(e.target.value, 10);
+        setMemberCount(count);
+        setSeatNumbers(prev => {
+          const newSeats = [...prev];
+          while (newSeats.length < count) newSeats.push('');
+          return newSeats.slice(0, count);
+        });
+      };
+
+      const handleSeatChange = (index, value) => {
+        const newSeats = [...seatNumbers];
+        newSeats[index] = value;
+        setSeatNumbers(newSeats);
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (isTeacher) {
+          if (teacherPwd !== '8888') {
+            setErrorMsg("教師密碼錯誤！無法登入。");
+            setTimeout(() => setErrorMsg(''), 3000);
+            return;
+          }
+          setErrorMsg('');
+          onSave({ classId, groupId, seatNumbers: ['老師'] });
+        } else {
+          // Check if any seat number is empty
+          if (seatNumbers.some(seat => !seat.toString().trim())) {
+            setErrorMsg("請填寫所有組員的座號喔！");
+            setTimeout(() => setErrorMsg(''), 3000);
+            return;
+          }
+          setErrorMsg('');
+          onSave({ classId, groupId, seatNumbers });
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className={`p-6 text-white text-center ${isTeacher ? 'bg-indigo-600' : 'bg-blue-600'}`}>
+              <h2 className="text-2xl font-black">{isTeacher ? '👨‍🏫 教師專屬登入' : '🚀 探險小隊報到'}</h2>
+              <p className="mt-2 text-sm opacity-90">{isTeacher ? '登入觀看學生進度' : '輸入相同班級組別，可接續進度！'}</p>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold mb-1 text-gray-700">選擇班級</label>
+                  <select value={classId} onChange={e => setClassId(Number(e.target.value))} disabled={isRestoring} className="w-full p-2 border-2 rounded-lg focus:border-blue-500">
+                    {CLASSES.map(c => <option key={c} value={c}>{c} 班</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-gray-700">選擇組別</label>
+                  <select value={groupId} onChange={e => {setGroupId(Number(e.target.value)); setErrorMsg('');}} disabled={isRestoring} className="w-full p-2 border-2 rounded-lg focus:border-blue-500">
+                    {GROUPS.map(g => <option key={g} value={g}>第 {g} 組</option>)}
+                    <option value={99} className="font-bold text-indigo-600">老師組</option>
+                  </select>
+                </div>
+              </div>
+              
+              {!isTeacher ? (
+                <>
+                  <div>
+                    <label className="block font-bold mb-1 text-gray-700">小組人數</label>
+                    <select value={memberCount} onChange={handleMemberCountChange} disabled={isRestoring} className="w-full p-2 border-2 rounded-lg focus:border-blue-500">
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map(num => <option key={num} value={num}>{num} 人</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-2 text-gray-700">輸入組員座號</label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {seatNumbers.map((seat, index) => (
+                        <div key={index}>
+                          <input type="number" min="1" max="50" placeholder={`${index + 1}號`} value={seat} onChange={(e) => handleSeatChange(index, e.target.value)} disabled={isRestoring} className="w-full text-center p-2 border-2 rounded-lg focus:border-blue-500" required />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block font-bold mb-2 text-indigo-800">請輸入教師密碼</label>
+                  <input type="password" placeholder="••••" value={teacherPwd} onChange={e => setTeacherPwd(e.target.value)} disabled={isRestoring} className="w-full text-center tracking-[0.5em] text-lg p-2 border-2 rounded-lg focus:border-indigo-500" required />
+                </div>
+              )}
+
+              {errorMsg && <div className="text-red-500 font-bold text-center text-sm">{errorMsg}</div>}
+              
+              <div className="pt-4 flex gap-3">
+                {canCancel && <button type="button" onClick={onCancel} disabled={isRestoring} className="flex-1 py-3 bg-gray-100 text-gray-600 font-bold rounded-xl hover:bg-gray-200">取消</button>}
+                <button type="submit" disabled={isRestoring} className={`flex-[2] py-3 text-white font-bold rounded-xl ${isTeacher ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                  {isRestoring ? '雲端讀取中...' : (isTeacher ? '確認登入' : '開始挑戰！')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // ==========================================
+    // 📷 任務卡片渲染元件 (共用)
+    // ==========================================
+    function TaskCard({ task, data, updateData }) {
+      const handlePhotoCapture = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const compressedBase64 = await compressImage(file);
+        updateData(task.id, { ...data, photo: compressedBase64 });
+      };
+
+      const handleMultiPhotoCapture = async (e, label) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const compressedBase64 = await compressImage(file);
+        const newPhotos = { ...(data?.photos || {}) };
+        newPhotos[label] = compressedBase64;
+        updateData(task.id, { ...data, photos: newPhotos });
+      };
+
+      const handleTextChange = (e, index = null) => {
+        if (index !== null) {
+          const newAnswers = [...(data?.answers || Array(task.questions.length).fill(''))];
+          newAnswers[index] = e.target.value;
+          updateData(task.id, { ...data, answers: newAnswers });
+        } else {
+          updateData(task.id, { ...data, answer: e.target.value });
+        }
+      };
+
+      const isDone = checkTaskDone(task, data);
+
+      return (
+        <div className={`bg-white rounded-2xl shadow-sm border-2 p-5 mb-6 transition-all ${isDone ? 'border-green-400' : 'border-gray-200 hover:border-blue-300'}`}>
+          <div className="flex justify-between items-start mb-4 border-b pb-3">
+            <h3 className="text-xl font-bold text-gray-800">{task.title}</h3>
+            {isDone && <span className="bg-green-100 text-green-700 font-bold px-3 py-1 rounded-full text-sm">✅ 已完成</span>}
+          </div>
+
+          {task.description && (
+            <div className="mb-4 text-gray-600 leading-relaxed text-sm md:text-base bg-blue-50/50 p-3 rounded-xl border border-blue-100/50">
+              <span className="font-bold text-blue-800 mr-1">📖 故事背景：</span>
+              {task.description}
+            </div>
+          )}
+
+          {task.type === 'multi-photo' ? (
+            <div className="flex flex-col h-full">
+              <p className="font-bold text-gray-700 mb-2 flex items-center gap-2">
+                <span className="text-xl">📸</span> 拍攝任務照片
+              </p>
+              {task.photoInstruction && (
+                <div className="mb-3 text-sm text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                  <strong className="mr-1">任務說明：</strong>{task.photoInstruction}
+                </div>
+              )}
+              
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4 mb-4">
+                {task.photoLabels.map(label => (
+                  <div key={label} className="flex flex-col h-full">
+                    <div className="text-sm font-bold text-blue-800 bg-blue-50 text-center py-1.5 rounded-t-lg border-x border-t border-blue-200 shadow-sm z-10">
+                      {label}
+                    </div>
+                    {data?.photos?.[label] ? (
+                      <div className="relative rounded-b-lg overflow-hidden border border-gray-200 shadow-sm min-h-[120px] md:min-h-[150px] flex-grow -mt-1">
+                        <img src={data.photos[label]} alt={label} className="w-full h-full object-cover absolute inset-0" />
+                        <label className="absolute bottom-2 right-2 bg-white/95 text-gray-800 px-3 py-1 rounded text-xs md:text-sm font-bold cursor-pointer hover:bg-white shadow-md border border-gray-100 transition-transform active:scale-95">
+                          重拍 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => handleMultiPhotoCapture(e, label)} />
+                        </label>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center w-full min-h-[120px] md:min-h-[150px] flex-grow border-2 border-dashed border-gray-300 bg-gray-50 rounded-b-lg cursor-pointer hover:bg-gray-100 transition-colors -mt-1">
+                        <span className="text-3xl mb-1 text-gray-400">📷</span>
+                        <span className="font-bold text-gray-500 text-xs md:text-sm text-center px-1">點擊拍攝</span>
+                        <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => handleMultiPhotoCapture(e, label)} />
+                      </label>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex flex-col h-full">
+                <p className="font-bold text-gray-700 mb-2 flex items-center gap-2">
+                  <span className="text-xl">📸</span> 拍攝任務照片
+                </p>
+                
+                {task.photoInstruction && (
+                  <div className="mb-3 text-sm text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                    <strong className="mr-1">任務說明：</strong>{task.photoInstruction}
+                  </div>
+                )}
+
+                {data?.photo ? (
+                  <div className="relative rounded-xl overflow-hidden border border-gray-200 flex-grow shadow-sm min-h-[200px]">
+                    <img src={data.photo} alt={task.title} className="w-full h-full object-cover absolute inset-0" />
+                    <label className="absolute bottom-3 right-3 bg-white/95 text-gray-800 px-4 py-2 rounded-lg text-sm font-bold cursor-pointer hover:bg-white shadow-md border border-gray-100 transition-transform active:scale-95">
+                      重新拍攝 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoCapture} />
+                    </label>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center w-full min-h-[200px] flex-grow border-2 border-dashed border-gray-300 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
+                    <span className="text-4xl mb-3 text-gray-400">📷</span>
+                    <span className="font-bold text-gray-500">點擊開啟相機</span>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoCapture} />
+                  </label>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-center">
+                {task.type !== 'photo-only' && (
+                  <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    {task.type === 'photo-multi-text' ? (
+                      <div className="space-y-4">
+                        {task.questions.map((q, idx) => (
+                          <div key={idx}>
+                            <p className="font-bold text-blue-900 mb-1 text-sm">{q}</p>
+                            <input type="text" className="w-full" placeholder={task.placeholders[idx]} value={data?.answers?.[idx] || ''} onChange={(e) => handleTextChange(e, idx)} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : task.type === 'photo-textarea' ? (
+                      <div>
+                        <p className="font-bold text-blue-900 mb-2">{task.question}</p>
+                        <textarea className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:outline-none" rows="3" placeholder={task.placeholder} value={data?.answer || ''} onChange={(e) => handleTextChange(e)}></textarea>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="font-bold text-blue-900 mb-2">{task.question}</p>
+                        <input type="text" className="w-full" placeholder={task.placeholder} value={data?.answer || ''} onChange={(e) => handleTextChange(e)} />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {task.type === 'photo-only' && (
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 flex items-center h-full">
+                    <p className="font-bold text-gray-600">{task.question}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ==========================================
+    // 📄 各分頁內容
+    // ==========================================
+    function HomeTab() {
+      return (
+        <div className="space-y-6 animate-fadeIn">
+          <div className="relative rounded-3xl overflow-hidden shadow-lg h-[300px] md:h-[400px]">
+            <img src={HERO_IMG_URL} alt="Hero" className="w-full h-full object-cover object-center" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex flex-col justify-end p-6 md:p-10">
+              <span className="text-blue-300 font-bold tracking-wider mb-2">大觀國中畢業成年禮</span>
+              <h1 className="text-3xl md:text-5xl font-black text-white leading-tight">青春印記<br/>勇闖硬漢嶺 ╳ 淡水實境解謎</h1>
+            </div>
+          </div>
+          
+          <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-gray-100">
+            <h2 className="text-2xl font-black text-gray-800 mb-4 border-l-4 border-blue-500 pl-4">活動說明</h2>
+            <p className="text-lg text-gray-600 leading-relaxed mb-4">
+              各位同學，恭喜你們即將邁向下一個人生階段！這次的成年禮，我們準備了體力與智力的雙重考驗。
+            </p>
+            <ul className="space-y-3 text-lg text-gray-700 font-medium">
+              <li className="flex items-start gap-2"><span className="text-blue-500">1️⃣</span> <span><strong>硬漢嶺挑戰：</strong> 考驗你的毅力與體力，攻頂享受絕佳美景。</span></li>
+              <li className="flex items-start gap-2"><span className="text-blue-500">2️⃣</span> <span><strong>淡水玩很大：</strong> 穿梭古蹟巷弄，了解歷史脈絡，並尋找在地美食。</span></li>
+              <li className="flex items-start gap-2"><span className="text-blue-500">3️⃣</span> <span><strong>團隊合作：</strong> 所有的任務都需要小組成員共同完成，一起留下最棒的青春回憶吧！</span></li>
+            </ul>
+            <div className="mt-8 text-center text-gray-400 font-bold italic">
+              " 準備好接受挑戰了嗎？一起創造難忘的畢業回憶！ "
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function GuanyinTab({ tasksData, updateTaskData, isAllCompleted }) {
+      return (
+        <div className="animate-fadeIn pb-10">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
+            <h2 className="text-2xl font-black text-gray-800 mb-4 flex items-center gap-2">⛰️ 觀音山國家風景區</h2>
+            <p className="text-gray-600 leading-relaxed mb-4">位於台灣新北市五股、八里與林口交界，海拔高616公尺。因遠眺山形似觀音仰躺而得名。這座休眠火山擁有豐富的自然生態、凌雲禪寺等百年古剎，以及俯瞰台北盆地與淡水河的絕佳視野，是北台灣熱門的登山與休閒勝地。</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-700 bg-gray-50 p-4 rounded-xl">
+              <div><strong>📍 硬漢嶺：</strong> 最高峰，山頂設有牌樓與觀景台。</div>
+              <div><strong>🥾 豐富步道群：</strong> 7條難易度不同的登山步道。</div>
+              <div><strong>⛩️ 歷史古剎：</strong> 擁有西雲寺、凌雲禪寺等。</div>
+              <div><strong>🦅 猛禽生態：</strong> 春季為賞鷹勝地。</div>
+            </div>
+          </div>
+
+          <h3 className="text-xl font-bold text-gray-800 mb-4 ml-2">過關任務</h3>
+      {GUANYIN_TASKS.map(task => (
+        <TaskCard key={task.id} task={task} data={tasksData[task.id]} updateData={updateTaskData} />
+      ))}
+
+      {isAllCompleted && (
+         <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-orange-300 rounded-2xl p-6 mt-10 shadow-md animate-fadeIn relative overflow-hidden text-center">
+             <div className="absolute -right-4 -top-4 text-8xl opacity-10 pointer-events-none">🎓</div>
+             <h3 className="text-2xl md:text-3xl font-black text-orange-800 mb-3 flex items-center justify-center gap-2">
+                 <span>🎉</span> 恭喜完成所有挑戰！
+             </h3>
+             <p className="text-orange-900 font-bold text-lg leading-relaxed mb-4">
+                 大觀國中的勇士們，太棒了！你們已經完成了硬漢嶺與淡水的所有照片拍攝與解謎任務。這份堅持與團隊精神，將是你們最棒的畢業回憶！
+             </p>
+             <div className="bg-white/90 p-4 rounded-xl border border-orange-200 inline-block text-left">
+                 <p className="text-red-600 font-bold flex items-start gap-2 text-sm md:text-base">
+                     <span className="text-xl leading-none mt-0.5">⚠️</span> 
+                     <span>溫馨提醒：任務進度已達 100%，但最後是否過關將由老師確認其內容是否正確，才算過關喔！全部破關者，將會領到破關小禮物喔！</span>
+                 </p>
+             </div>
+         </div>
+      )}
+    </div>
+  );
+}
+
+function TamsuiTab({ tasksData, updateTaskData, isAllCompleted }) {
+  return (
+    <div className="animate-fadeIn pb-10">
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
+            <h2 className="text-2xl font-black text-gray-800 mb-4 flex items-center gap-2">🌊 滬尾風華：淡水介紹</h2>
+            <p className="text-gray-600 leading-relaxed mb-4">今日的淡水區，舊名「滬尾」。早期的歷史中，淡水河口海岸是東南亞海路的中途站。歷經十六世紀西班牙人與荷蘭人佔領，直至清代，漸漸發展成了通商港口。</p>
+            <p className="text-gray-600 leading-relaxed">西元1860年天津條約後，正式開港對外國通商。故淡水擁有許多洋式、閩式、日式舊建築，加上在地的特色小吃，形塑了淡水的魅力。來這裡不只是逛老街，還有許多歷史文物、古蹟、美景值得探訪。</p>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
+             <h3 className="text-lg font-bold text-gray-800 mb-3 ml-2">🗺️ 關卡分布圖</h3>
+             <img src={MAP_IMG_URL} alt="Tamsui Map" className="w-full rounded-xl border mb-3" />
+             <div className="bg-red-50 text-red-800 p-3 rounded-lg text-sm font-bold border border-red-100 flex items-start gap-2">
+               <span className="text-lg">⚠️</span>
+               <p>我們所要解謎的景點與美食都標註在地圖中，尋寶時請注意交通安全。</p>
+             </div>
+          </div>
+
+          <h3 className="text-xl font-black text-blue-800 mb-4 ml-2 border-l-4 border-blue-500 pl-3">古蹟與美食探訪</h3>
+      {TAMSUI_TASKS.map(task => (
+        <div key={task.id} className="relative">
+          <TaskCard task={task} data={tasksData[task.id]} updateData={updateTaskData} />
+        </div>
+      ))}
+
+      {isAllCompleted && (
+         <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-orange-300 rounded-2xl p-6 mt-10 shadow-md animate-fadeIn relative overflow-hidden text-center">
+             <div className="absolute -left-4 -bottom-4 text-8xl opacity-10 pointer-events-none">🎓</div>
+             <h3 className="text-2xl md:text-3xl font-black text-orange-800 mb-3 flex items-center justify-center gap-2">
+                 <span>🎉</span> 恭喜完成所有挑戰！
+             </h3>
+             <p className="text-orange-900 font-bold text-lg leading-relaxed mb-4">
+                 大觀國中的勇士們，太棒了！你們已經完成了硬漢嶺與淡水的所有照片拍攝與解謎任務。這份堅持與團隊精神，將是你們最棒的畢業回憶！
+             </p>
+             <div className="bg-white/90 p-4 rounded-xl border border-orange-200 inline-block text-left">
+                 <p className="text-red-600 font-bold flex items-start gap-2 text-sm md:text-base">
+                     <span className="text-xl leading-none mt-0.5">⚠️</span> 
+                     <span>溫馨提醒：任務進度已達 100%，但最後是否過關將由老師確認其內容是否正確，才算過關喔！全部破關者，將會領到破關小禮物喔！</span>
+                 </p>
+             </div>
+         </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// 🚀 主程式 App
+// ==========================================
+function App() {
+  const [firebaseReady, setFirebaseReady] = useState(false);
+      const [appId, setAppId] = useState(null);
+      const [db, setDb] = useState(null);
+      const [auth, setAuth] = useState(null);
+      const [user, setUser] = useState(null);
+
+      const [activeTab, setActiveTab] = useState('home');
+      const [teamProfile, setTeamProfile] = useLocalStorage('tamsui_team_profile', null);
+      const [showProfileModal, setShowProfileModal] = useState(false);
+      
+      const [guanyinTasksData, setGuanyinTasksData] = useLocalStorage('tamsui_guanyin', {});
+      const [tamsuiTasksData, setTamsuiTasksData] = useLocalStorage('tamsui_tamsui', {});
+
+      const [isSyncing, setIsSyncing] = useState(false);
+      const [isRestoring, setIsRestoring] = useState(false);
+  const [sysMessage, setSysMessage] = useState(null);
+
+  const [showTeacherDashboard, setShowTeacherDashboard] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+        const initFirebase = async () => {
+          if (!window.initializeApp) return;
+          try {
+            // Environment variables injected by platform
+            const envAppId = typeof __app_id !== 'undefined' ? __app_id : 'default-tamsui-app';
+            const envConfigStr = typeof __firebase_config !== 'undefined' ? __firebase_config : '{}';
+          const firebaseConfig = JSON.parse(envConfigStr);
+          const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+          setAppId(envAppId);
+            
+          // Allow bypassing real firebase if config is empty (for local testing without Canvas env)
+          if (Object.keys(firebaseConfig).length === 0) {
+               console.warn("No Firebase config found. Running in mock mode.");
+               setFirebaseReady(true);
+               return;
+            }
+
+            const app = window.initializeApp(firebaseConfig);
+            const fireDb = window.getFirestore(app);
+            const fireAuth = window.getAuth(app);
+            
+            setDb(fireDb);
+            setAuth(fireAuth);
+
+            if (initialAuthToken) {
+              await window.signInWithCustomToken(fireAuth, initialAuthToken);
+            } else {
+              await window.signInAnonymously(fireAuth);
+            }
+
+            window.onAuthStateChanged(fireAuth, (u) => {
+              setUser(u);
+              setFirebaseReady(true);
+            });
+          } catch (e) {
+            console.error("Firebase init error:", e);
+            setFirebaseReady(true); // Proceed anyway to allow local usage
+          }
+        };
+
+        if (window.initializeApp) {
+          initFirebase();
+        } else {
+          window.addEventListener('firebase-ready', initFirebase);
+          return () => window.removeEventListener('firebase-ready', initFirebase);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (firebaseReady && !teamProfile) {
+          setShowProfileModal(true);
+        }
+      }, [firebaseReady, teamProfile]);
+
+      const showMessage = (text, type = 'info') => {
+        setSysMessage({ text, type });
+        setTimeout(() => setSysMessage(null), 3000);
+      };
+
+      const handleProfileSave = async (profileData) => {
+        setIsRestoring(true);
+        if (db && user) {
+          try {
+            const recordId = `class${profileData.classId}_group${profileData.groupId}`;
+            const docRef = window.doc(db, 'artifacts', appId, 'public', 'data', 'tamsui_records', recordId);
+            const docSnap = await window.getDoc(docRef);
+
+            if (docSnap.exists()) {
+              const data = docSnap.data();
+              if(data.guanyinTasks) setGuanyinTasksData(data.guanyinTasks);
+              if(data.tamsuiTasks) setTamsuiTasksData(data.tamsuiTasks);
+              showMessage('🎉 成功載入小組上次的進度！', 'success');
+            } else {
+              setGuanyinTasksData({});
+              setTamsuiTasksData({});
+              showMessage('建立全新任務進度！', 'success');
+            }
+          } catch (err) {
+            console.error("還原失敗", err);
+            showMessage('無法連線至雲端，將開啟本機新任務。', 'error');
+          }
+        } else {
+           showMessage('未連接雲端，僅保存在本機。', 'info');
+        }
+
+        setTeamProfile(profileData);
+        setIsRestoring(false);
+        setShowProfileModal(false);
+      };
+
+  const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const executeLogout = () => {
+    window.localStorage.removeItem('tamsui_team_profile');
+    window.localStorage.removeItem('tamsui_guanyin');
+    window.localStorage.removeItem('tamsui_tamsui');
+    setTeamProfile(null);
+    setGuanyinTasksData({});
+    setTamsuiTasksData({});
+    setActiveTab('home');
+    setShowLogoutConfirm(false);
+    setShowProfileModal(true);
+  };
+
+  const handleSyncToCloud = async (silent = false) => {
+        if (!db) {
+           if (!silent) showMessage('未連線伺服器，無法同步。', 'error');
+           return;
+        }
+        if (!teamProfile) {
+           if (!silent) showMessage('請先完成小組報到！', 'error');
+           return;
+        }
+        
+        setIsSyncing(true); 
+        if (!silent) showMessage('上傳資料中...', 'info');
+        
+        try {
+          const recordId = `class${teamProfile.classId}_group${teamProfile.groupId}`;
+          const docRef = window.doc(db, 'artifacts', appId, 'public', 'data', 'tamsui_records', recordId);
+          
+          await window.setDoc(docRef, {
+            teamProfile, 
+            guanyinTasks: guanyinTasksData, 
+            tamsuiTasks: tamsuiTasksData, 
+            lastUpdated: new Date().toLocaleString('zh-TW')
+          });
+
+          if (!silent) showMessage('🎉 資料同步成功！', 'success');
+        } catch (error) {
+          console.error("同步失敗:", error);
+          if (!silent) showMessage('同步失敗，請檢查網路。', 'error');
+        } finally {
+          setIsSyncing(false);
+        }
+      };
+
+      const switchTab = (tabId) => {
+        if (activeTab !== tabId) {
+          handleSyncToCloud(true); // 切換分頁時，自動進行靜默同步
+          setActiveTab(tabId);
+        }
+      };
+
+      const updateGuanyinData = (id, data) => setGuanyinTasksData(prev => ({...prev, [id]: data}));
+      const updateTamsuiData = (id, data) => setTamsuiTasksData(prev => ({...prev, [id]: data}));
+
+      if (!firebaseReady) {
+         return <div className="min-h-screen flex items-center justify-center text-gray-500 font-bold">系統載入中...</div>;
+      }
+
+      const totalGuanyin = GUANYIN_TASKS.length;
+      const doneGuanyin = GUANYIN_TASKS.filter(t => checkTaskDone(t, guanyinTasksData[t.id])).length;
+      const totalTamsui = TAMSUI_TASKS.length;
+      const doneTamsui = TAMSUI_TASKS.filter(t => checkTaskDone(t, tamsuiTasksData[t.id])).length;
+      
+      const isAllCompleted = (doneGuanyin === totalGuanyin) && (doneTamsui === totalTamsui);
+
+  return (
+    <div className="min-h-screen pb-20">
+      {sysMessage && (
+            <div className={`fixed top-4 left-1/2 transform -translate-x-1/2 z-[100] px-6 py-3 rounded-full shadow-lg text-white font-bold animate-fadeIn ${sysMessage.type === 'success' ? 'bg-green-500' : sysMessage.type === 'error' ? 'bg-red-500' : 'bg-blue-500'}`}>
+              {sysMessage.text}
+            </div>
+      )}
+
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden text-center p-6">
+            <h3 className="text-xl font-bold text-red-600 mb-2">確定要登出嗎？</h3>
+            <p className="text-slate-600 mb-6 text-sm">這將清空這台載具的暫存資料。<br/>請確認剛剛已經「同步雲端」，否則進度會遺失喔！</p>
+            <div className="flex gap-3">
+              <button onClick={() => setShowLogoutConfirm(false)} className="flex-1 py-2 bg-slate-100 text-slate-600 font-bold rounded-lg hover:bg-slate-200">取消</button>
+              <button onClick={executeLogout} className="flex-1 py-2 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700">確定登出</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showProfileModal && (
+        <TeamProfileModal profile={teamProfile} onSave={handleProfileSave} onCancel={() => setShowProfileModal(false)} canCancel={teamProfile !== null} isRestoring={isRestoring} />
+      )}
+
+      {showTeacherDashboard && (
+        <TeacherDashboard onClose={() => setShowTeacherDashboard(false)} db={db} appId={appId} currentClassId={teamProfile?.classId} authUser={user} />
+      )}
+
+      <header className="bg-gradient-to-r from-blue-700 to-indigo-800 text-white shadow-md sticky top-0 z-40">
+            <div className="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+              <div>
+                <h1 className="text-xl md:text-2xl font-black tracking-wide truncate">🎓 青春印記實境解謎</h1>
+                {teamProfile && (
+                  <div className="text-blue-200 text-sm mt-1 font-medium">
+                    {teamProfile.classId}班 - {teamProfile.groupId === 99 ? '老師組' : `第${teamProfile.groupId}組`} 
+                    ({teamProfile.seatNumbers.filter(s=>s).length}人)
+                  </div>
+                )}
+              </div>
+          <div className="flex gap-2">
+            {teamProfile?.groupId === 99 && (
+               <button onClick={() => setShowTeacherDashboard(true)} className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition" title="教師後台">📊</button>
+            )}
+            <button onClick={() => setShowProfileModal(true)} className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition" title="修改資料">⚙️</button>
+            <button onClick={handleLogout} className="bg-white/20 hover:bg-red-500/80 p-2 rounded-lg transition border border-transparent hover:border-red-400" title="登出並換組">🚪</button>
+            <button onClick={() => handleSyncToCloud(false)} disabled={isSyncing} className={`bg-amber-400 hover:bg-amber-300 text-amber-900 font-bold px-3 py-2 rounded-lg transition flex items-center gap-1 ${isSyncing ? 'opacity-50' : ''}`}>
+                  {isSyncing ? '...' : '同步'}
+                </button>
+              </div>
+            </div>
+            
+            {/* 導覽列 Tabs */}
+            <div className="flex max-w-4xl mx-auto px-2">
+              <button onClick={() => switchTab('home')} className={`flex-1 py-3 font-bold text-center border-b-4 transition ${activeTab === 'home' ? 'border-amber-400 text-white' : 'border-transparent text-blue-200 hover:text-white'}`}>首頁</button>
+              <button onClick={() => switchTab('guanyin')} className={`flex-1 py-3 font-bold text-center border-b-4 transition flex flex-col items-center leading-none gap-1 ${activeTab === 'guanyin' ? 'border-amber-400 text-white' : 'border-transparent text-blue-200 hover:text-white'}`}>
+                <span>⛰️ 硬漢嶺</span>
+                <span className="text-xs font-normal opacity-80">{doneGuanyin}/{totalGuanyin}</span>
+              </button>
+              <button onClick={() => switchTab('tamsui')} className={`flex-1 py-3 font-bold text-center border-b-4 transition flex flex-col items-center leading-none gap-1 ${activeTab === 'tamsui' ? 'border-amber-400 text-white' : 'border-transparent text-blue-200 hover:text-white'}`}>
+                <span>🌊 淡水</span>
+                <span className="text-xs font-normal opacity-80">{doneTamsui}/{totalTamsui}</span>
+              </button>
+            </div>
+          </header>
+
+      <main className="max-w-4xl mx-auto p-4 mt-2">
+        {activeTab === 'home' && <HomeTab />}
+        {activeTab === 'guanyin' && <GuanyinTab tasksData={guanyinTasksData} updateTaskData={updateGuanyinData} isAllCompleted={isAllCompleted} />}
+        {activeTab === 'tamsui' && <TamsuiTab tasksData={tamsuiTasksData} updateTaskData={updateTamsuiData} isAllCompleted={isAllCompleted} />}
+      </main>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
